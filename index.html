@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Manga Reader">
+  <meta name="theme-color" content="#000000">
+  <title>Manga Reader Musical - PWA</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIk1hbmdhIFJlYWRlciBNdXNpY2FsIiwKICAic2hvcnRfbmFtZSI6ICJNYW5nYSBSZWFkZXIiLAogICJzdGFydF91cmwiOiAiLiIsCiAgImRpc3BsYXkiOiAic3RhbmRhbG9uZSIsCiAgImJhY2tncm91bmRfY29sb3IiOiAiIzAwMDAwMCIsCiAgInRoZW1lX2NvbG9yIjogIiNlZjQ0NDQiLAogICJpY29ucyI6IFsKICAgIHsKICAgICAgInNyYyI6ICJkYXRhOmltYWdlL3N2Zyt4bWw7YmFzZTY0LFBITjJaeUI0Yld4dWN6MGlhSFIwY0RvdkwzZDNkeTUzTXk1dmNtY3ZNakF3TUM5emRtY2lJSGRwWkhSb1BTSXhNakFpSUdobGFXZG9kRDBpTVRJd0lqNDhjbVZqZENCM2FXUjBhRDBpTVRJd0lpQm9aV2xuYUhROUlqRXlNQ0lnWm1sc2JEMGlJekF3TUNJdlBqd3ZjM1puUGc9PSIsCiAgICAgICJzaXplcyI6ICIxOTJ4MTkyIiwKICAgICAgInR5cGUiOiAiaW1hZ2Uvc3ZnK3htbCIKICAgIH0KICBdCn0=">
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      touch-action: pan-y;
+    }
+    body {
+      overscroll-behavior: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    .animate-pulse {
+      animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    .delay-75 {
+      animation-delay: 75ms;
+    }
+    .delay-150 {
+      animation-delay: 150ms;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const MangaMusicReader = () => {
+      const [isPlaying, setIsPlaying] = useState(false);
+      const [currentPage, setCurrentPage] = useState(0);
+      const [isMuted, setIsMuted] = useState(false);
+      const [volume] = useState(-8);
+      
+      const scrollContainerRef = useRef(null);
+      const pageRefs = useRef([]);
+      const currentSynthRef = useRef(null);
+      const currentBassRef = useRef(null);
+      const isTransitioningRef = useRef(false);
+
+      const mangaPages = [
+        {
+          id: 0,
+          title: "Page 1 - Le Calme",
+          panels: [
+            { type: 'wide', text: "Un village paisible au crépuscule...", position: 'top' },
+            { type: 'split', text: "Les habitants rentrent chez eux.", position: 'bottom-left' },
+            { type: 'split', text: "Tout semble normal.", position: 'bottom-right' }
+          ],
+          music: 'peaceful',
+          mood: 'Paisible'
+        },
+        {
+          id: 1,
+          title: "Page 2 - L'Avertissement",
+          panels: [
+            { type: 'tall', text: "Soudain, une silhouette apparaît à l'horizon.", position: 'left' },
+            { type: 'stack', text: "Les villageois s'arrêtent...", position: 'top-right' },
+            { type: 'stack', text: "Quelque chose arrive.", position: 'bottom-right' }
+          ],
+          music: 'mystery',
+          mood: 'Mystérieux'
+        },
+        {
+          id: 2,
+          title: "Page 3 - La Tension Monte",
+          panels: [
+            { type: 'wide', text: "L'ombre grandit, menaçante.", position: 'top' },
+            { type: 'wide', text: "Le héros dégaine son épée...", position: 'middle' },
+            { type: 'wide', text: "Le combat va commencer !", position: 'bottom' }
+          ],
+          music: 'tension',
+          mood: 'Tendu'
+        },
+        {
+          id: 3,
+          title: "Page 4 - Le Combat",
+          panels: [
+            { type: 'diagonal', text: "CLASH!", position: 'center' },
+            { type: 'split', text: "Les épées s'entrechoquent !", position: 'left' },
+            { type: 'split', text: "Un combat épique !", position: 'right' }
+          ],
+          music: 'action',
+          mood: 'Action'
+        },
+        {
+          id: 4,
+          title: "Page 5 - Victoire",
+          panels: [
+            { type: 'wide', text: "Le héros triomphe...", position: 'top' },
+            { type: 'split', text: "L'ennemi est vaincu.", position: 'bottom-left' },
+            { type: 'split', text: "La paix revient.", position: 'bottom-right' }
+          ],
+          music: 'victory',
+          mood: 'Victoire'
+        },
+        {
+          id: 5,
+          title: "Page 6 - Le Mystère",
+          panels: [
+            { type: 'tall', text: "Mais dans l'ombre...", position: 'left' },
+            { type: 'stack', text: "Une autre menace guette.", position: 'top-right' },
+            { type: 'stack', text: "À suivre...", position: 'bottom-right' }
+          ],
+          music: 'suspense',
+          mood: 'Suspense'
+        }
+      ];
+
+      useEffect(() => {
+        return () => {
+          if (currentSynthRef.current) currentSynthRef.current.dispose();
+          if (currentBassRef.current) currentBassRef.current.dispose();
+        };
+      }, []);
+
+      const createMusicLoop = async (type) => {
+        await Tone.start();
+        
+        if (currentSynthRef.current) {
+          const oldSynth = currentSynthRef.current;
+          oldSynth.volume.rampTo(-60, 1.5);
+          setTimeout(() => oldSynth.dispose(), 2000);
+        }
+        if (currentBassRef.current) {
+          const oldBass = currentBassRef.current;
+          oldBass.volume.rampTo(-60, 1.5);
+          setTimeout(() => oldBass.dispose(), 2000);
+        }
+
+        let synth, bass, loop, bassLoop;
+
+        switch(type) {
+          case 'peaceful':
+            synth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'sine' },
+              envelope: { attack: 2, decay: 1, sustain: 0.5, release: 3 }
+            }).toDestination();
+            synth.volume.value = -60;
+            
+            loop = new Tone.Loop((time) => {
+              synth.triggerAttackRelease(['C4', 'E4', 'G4'], '2n', time);
+              synth.triggerAttackRelease(['A3', 'C4', 'E4'], '2n', time + 2);
+            }, '4n');
+            break;
+
+          case 'mystery':
+            synth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'sine' },
+              envelope: { attack: 1, decay: 0.5, sustain: 0.3, release: 2 }
+            }).toDestination();
+            synth.volume.value = -60;
+            
+            loop = new Tone.Loop((time) => {
+              synth.triggerAttackRelease(['B3', 'D4'], '4n', time);
+              synth.triggerAttackRelease(['A3', 'C4'], '4n', time + 1);
+            }, '2n');
+            break;
+
+          case 'tension':
+            synth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'triangle' },
+              envelope: { attack: 0.1, decay: 0.2, sustain: 0.8, release: 1 }
+            }).toDestination();
+            synth.volume.value = -60;
+            
+            bass = new Tone.Synth({
+              oscillator: { type: 'sawtooth' },
+              envelope: { attack: 0.05, decay: 0.1, sustain: 0.5, release: 0.5 }
+            }).toDestination();
+            bass.volume.value = -60;
+            
+            loop = new Tone.Loop((time) => {
+              synth.triggerAttackRelease(['D3', 'F3'], '8n', time);
+              synth.triggerAttackRelease(['E3', 'G3'], '8n', time + 0.3);
+            }, '2n');
+            
+            bassLoop = new Tone.Loop((time) => {
+              bass.triggerAttackRelease('D2', '8n', time);
+            }, '4n');
+            break;
+
+          case 'action':
+            synth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'square' },
+              envelope: { attack: 0.01, decay: 0.1, sustain: 0.3, release: 0.2 }
+            }).toDestination();
+            synth.volume.value = -60;
+            
+            bass = new Tone.Synth({
+              oscillator: { type: 'sawtooth' },
+              envelope: { attack: 0.01, decay: 0.05, sustain: 0.4, release: 0.3 }
+            }).toDestination();
+            bass.volume.value = -60;
+            
+            loop = new Tone.Loop((time) => {
+              synth.triggerAttackRelease(['E4', 'G4'], '16n', time);
+              synth.triggerAttackRelease(['F4', 'A4'], '16n', time + 0.15);
+              synth.triggerAttackRelease(['E4', 'G4'], '16n', time + 0.3);
+            }, '8n');
+            
+            bassLoop = new Tone.Loop((time) => {
+              bass.triggerAttackRelease('E2', '16n', time);
+              bass.triggerAttackRelease('E2', '16n', time + 0.25);
+            }, '4n');
+            break;
+
+          case 'victory':
+            synth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'sine' },
+              envelope: { attack: 0.1, decay: 0.5, sustain: 0.6, release: 2 }
+            }).toDestination();
+            synth.volume.value = -60;
+            
+            loop = new Tone.Loop((time) => {
+              synth.triggerAttackRelease(['C5', 'E5', 'G5'], '4n', time);
+              synth.triggerAttackRelease(['G4', 'B4', 'D5'], '4n', time + 1);
+              synth.triggerAttackRelease(['F4', 'A4', 'C5'], '2n', time + 2);
+            }, '4m');
+            break;
+
+          case 'suspense':
+            synth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'triangle' },
+              envelope: { attack: 1.5, decay: 0.5, sustain: 0.2, release: 2 }
+            }).toDestination();
+            synth.volume.value = -60;
+            
+            loop = new Tone.Loop((time) => {
+              synth.triggerAttackRelease(['G3', 'Bb3'], '1n', time);
+              synth.triggerAttackRelease(['Ab3', 'B3'], '1n', time + 2);
+            }, '4n');
+            break;
+
+          default:
+            return;
+        }
+
+        currentSynthRef.current = synth;
+        currentBassRef.current = bass;
+        
+        synth.volume.rampTo(volume, 2);
+        if (bass) bass.volume.rampTo(volume - 3, 2);
+        
+        loop.start(0);
+        if (bassLoop) bassLoop.start(0);
+        Tone.Transport.start();
+      };
+
+      const handleScroll = () => {
+        if (!scrollContainerRef.current || isTransitioningRef.current) return;
+
+        const container = scrollContainerRef.current;
+        const scrollTop = container.scrollTop;
+        const containerHeight = container.clientHeight;
+        const scrollCenter = scrollTop + containerHeight / 2;
+
+        let closestPage = 0;
+        let minDistance = Infinity;
+
+        pageRefs.current.forEach((ref, index) => {
+          if (ref) {
+            const rect = ref.getBoundingClientRect();
+            const containerRect = container.getBoundingClientRect();
+            const pageCenter = rect.top - containerRect.top + scrollTop + rect.height / 2;
+            const distance = Math.abs(pageCenter - scrollCenter);
+
+            if (distance < minDistance) {
+              minDistance = distance;
+              closestPage = index;
+            }
+          }
+        });
+
+        if (closestPage !== currentPage && isPlaying) {
+          isTransitioningRef.current = true;
+          setCurrentPage(closestPage);
+          const musicType = mangaPages[closestPage].music;
+          createMusicLoop(musicType);
+          setTimeout(() => {
+            isTransitioningRef.current = false;
+          }, 500);
+        } else if (!isPlaying) {
+          setCurrentPage(closestPage);
+        }
+      };
+
+      useEffect(() => {
+        const container = scrollContainerRef.current;
+        if (container) {
+          container.addEventListener('scroll', handleScroll);
+          return () => container.removeEventListener('scroll', handleScroll);
+        }
+      }, [currentPage, isPlaying]);
+
+      const togglePlay = async () => {
+        if (!isPlaying) {
+          await Tone.start();
+          const musicType = mangaPages[currentPage].music;
+          await createMusicLoop(musicType);
+          setIsPlaying(true);
+        } else {
+          Tone.Transport.stop();
+          if (currentSynthRef.current) {
+            currentSynthRef.current.volume.rampTo(-60, 1);
+            setTimeout(() => {
+              if (currentSynthRef.current) {
+                currentSynthRef.current.dispose();
+                currentSynthRef.current = null;
+              }
+            }, 1500);
+          }
+          if (currentBassRef.current) {
+            currentBassRef.current.volume.rampTo(-60, 1);
+            setTimeout(() => {
+              if (currentBassRef.current) {
+                currentBassRef.current.dispose();
+                currentBassRef.current = null;
+              }
+            }, 1500);
+          }
+          setIsPlaying(false);
+        }
+      };
+
+      const toggleMute = () => {
+        const newMuted = !isMuted;
+        setIsMuted(newMuted);
+        if (currentSynthRef.current) {
+          currentSynthRef.current.volume.value = newMuted ? -60 : volume;
+        }
+        if (currentBassRef.current) {
+          currentBassRef.current.volume.value = newMuted ? -60 : volume - 3;
+        }
+      };
+
+      const renderPanel = (panel, index) => {
+        const panelStyles = {
+          wide: 'col-span-2 h-32',
+          tall: 'row-span-2 h-full',
+          split: 'h-32',
+          stack: 'h-24',
+          diagonal: 'col-span-2 row-span-2 h-64'
+        };
+
+        return React.createElement('div', {
+          key: index,
+          className: `${panelStyles[panel.type]} bg-gradient-to-br from-gray-100 to-gray-200 border-4 border-black flex items-center justify-center p-4 relative overflow-hidden`
+        }, 
+          panel.text.includes('!') && React.createElement('div', { className: 'absolute inset-0 opacity-20' },
+            [...Array(20)].map((_, i) =>
+              React.createElement('div', {
+                key: i,
+                className: 'absolute bg-black h-px',
+                style: {
+                  width: `${Math.random() * 60 + 40}%`,
+                  top: `${Math.random() * 100}%`,
+                  left: `${Math.random() * 100}%`,
+                  transform: `rotate(${Math.random() * 360}deg)`
+                }
+              })
+            )
+          ),
+          React.createElement('div', { className: 'text-center z-10' },
+            React.createElement('p', {
+              className: `font-bold text-black ${panel.text.includes('!') ? 'text-2xl' : 'text-lg'}`
+            }, panel.text)
+          ),
+          React.createElement('div', { className: 'absolute top-0 left-0 w-4 h-4 bg-black' }),
+          React.createElement('div', { className: 'absolute top-0 right-0 w-4 h-4 bg-black' }),
+          React.createElement('div', { className: 'absolute bottom-0 left-0 w-4 h-4 bg-black' }),
+          React.createElement('div', { className: 'absolute bottom-0 right-0 w-4 h-4 bg-black' })
+        );
+      };
+
+      return React.createElement('div', { className: 'h-screen bg-black text-white flex flex-col' },
+        React.createElement('div', { className: 'bg-gray-900 border-b-2 border-red-600 px-6 py-4 flex-shrink-0' },
+          React.createElement('div', { className: 'max-w-4xl mx-auto flex items-center justify-between' },
+            React.createElement('div', { className: 'flex items-center gap-3' },
+              React.createElement('div', { className: 'text-3xl' }, '📖'),
+              React.createElement('div', null,
+                React.createElement('h1', { className: 'text-2xl font-bold text-red-500' }, 'Manga Reader'),
+                React.createElement('p', { className: 'text-xs text-gray-400' }, 'Lecture musicale immersive')
+              )
+            ),
+            React.createElement('div', { className: 'flex items-center gap-4' },
+              React.createElement('button', {
+                onClick: toggleMute,
+                className: 'p-2 rounded-lg bg-gray-800 hover:bg-gray-700 transition-colors'
+              }, isMuted ? '🔇' : '🔊'),
+              React.createElement('button', {
+                onClick: togglePlay,
+                className: `px-6 py-2 rounded-lg flex items-center gap-2 font-bold transition-all ${isPlaying ? 'bg-red-600 hover:bg-red-700' : 'bg-red-500 hover:bg-red-600'}`
+              }, isPlaying ? '⏸ STOP' : '▶ START')
+            )
+          )
+        ),
+        React.createElement('div', {
+          ref: scrollContainerRef,
+          className: 'flex-1 overflow-y-auto bg-gray-900'
+        },
+          React.createElement('div', { className: 'max-w-4xl mx-auto py-8' },
+            React.createElement('div', { className: 'text-center mb-8 px-4' },
+              React.createElement('p', { className: 'text-gray-400 text-sm' }, '👇 Scrollez pour lire - La musique change automatiquement 👇')
+            ),
+            mangaPages.map((page, pageIndex) =>
+              React.createElement('div', {
+                key: page.id,
+                ref: el => pageRefs.current[pageIndex] = el,
+                className: `mb-12 transition-all duration-500 ${currentPage === pageIndex ? 'opacity-100 scale-100' : 'opacity-60 scale-95'}`
+              },
+                React.createElement('div', { className: 'flex items-center justify-between mb-4 px-4' },
+                  React.createElement('div', { className: 'flex items-center gap-2' },
+                    React.createElement('div', { className: 'bg-red-600 text-white px-3 py-1 font-bold text-sm' }, `PAGE ${page.id + 1}`),
+                    currentPage === pageIndex && isPlaying && React.createElement('div', { className: 'flex items-center gap-2 bg-gray-800 px-3 py-1 rounded text-sm' },
+                      React.createElement('span', null, '🎵'),
+                      React.createElement('span', { className: 'text-gray-300' }, page.mood),
+                      React.createElement('div', { className: 'flex gap-1' },
+                        React.createElement('div', { className: 'w-1 h-3 bg-red-500 animate-pulse' }),
+                        React.createElement('div', { className: 'w-1 h-4 bg-red-500 animate-pulse delay-75' }),
+                        React.createElement('div', { className: 'w-1 h-3 bg-red-500 animate-pulse delay-150' })
+                      )
+                    )
+                  )
+                ),
+                React.createElement('div', { className: 'bg-white p-2 mx-4' },
+                  React.createElement('div', { className: 'grid grid-cols-2 gap-2 auto-rows-auto' },
+                    page.panels.map((panel, panelIndex) => renderPanel(panel, panelIndex))
+                  )
+                )
+              )
+            ),
+            React.createElement('div', { className: 'text-center py-20 px-4' },
+              React.createElement('p', { className: 'text-gray-500 text-xl mb-4' }, 'つづく'),
+              React.createElement('p', { className: 'text-gray-400 text-sm' }, 'À suivre...')
+            )
+          )
+        ),
+        React.createElement('div', { className: 'bg-gray-900 border-t-2 border-red-600 px-6 py-3 flex-shrink-0' },
+          React.createElement('div', { className: 'max-w-4xl mx-auto flex items-center justify-between text-sm' },
+            React.createElement('div', { className: 'text-gray-400' }, `Page ${currentPage + 1} / ${mangaPages.length}`),
+            React.createElement('div', { className: 'text-gray-500' }, 'Démo Lecteur Manga Musical')
+          )
+        )
+      );
+    };
+
+    ReactDOM.render(React.createElement(MangaMusicReader), document.getElementById('root'));
+  </script>
+</body>
+</html>
